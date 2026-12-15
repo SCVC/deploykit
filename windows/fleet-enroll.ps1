@@ -120,7 +120,16 @@ function Get-FleetPackage {
         return $dest
     } catch {
         Remove-Item $part -Force -ErrorAction SilentlyContinue
-        Fail "Download failed: $FleetMsi from $FLEET_MSI_URL"
+        $status = $null
+        try { $status = [int]$_.Exception.Response.StatusCode } catch {}
+        if ($status) { Fail "Download failed (HTTP $status): $FleetMsi from $FLEET_MSI_URL" }
+        else         { Fail "Download failed: $FleetMsi from $FLEET_MSI_URL" }
+        # The usual 403 here is Cloudflare Access rejecting the service token -
+        # almost always the placeholder values left in config.env.
+        if ($status -eq 403 -and $CF_ACCESS_HOST -and ($FLEET_MSI_URL -like "*$CF_ACCESS_HOST*")) {
+            Warn "Cloudflare Access returned 403 - the CF service token was missing or rejected."
+            Warn "Fill real CF_ACCESS_CLIENT_ID / CF_ACCESS_CLIENT_SECRET in config.env (not the <placeholders>)."
+        }
         return $null
     }
 }

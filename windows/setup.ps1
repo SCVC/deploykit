@@ -2,9 +2,26 @@
 # Staff Windows setup - RustDesk / Wazuh / FleetDM / Chrome CBCM
 #
 #   Set-ExecutionPolicy -Scope Process Bypass -Force
-#   .\setup.ps1
+#   .\setup.ps1                 # interactive menu (pick steps)
+#   .\setup.ps1 -Auto           # hands-off: install what's missing, reconcile the rest
 #
+# -Auto installs every component that should be on a staff machine and is not,
+# then heals (reconciles to config.env) the ones already there - no menu, no
+# prompts. It reads what it needs from config.env:
+#   WAZUH_MANAGER, WAZUH_AGENT_NAME (default: PC name), WAZUH_ENROLL_PASSWORD,
+#   CHROME_ORG (CC|VC, picks the Chrome CBCM token), plus the usual RUSTDESK_*/FLEET_*.
+# Anything a step needs but can't find is WARN-skipped, never prompted for, so
+# the run never blocks. Override on the command line with -Org / -AgentName /
+# -StaffUser, and add -Force to enroll Wazuh even if the manager preflight fails.
 # ============================================================
+
+param(
+    [switch]$Auto,          # non-interactive: install missing + reconcile present
+    [string]$StaffUser = "",# staff account to configure (default: auto-detected)
+    [string]$Org       = "",# CC|VC - which Chrome CBCM token to apply
+    [string]$AgentName = "",# Wazuh agent name (default: WAZUH_AGENT_NAME / PC name)
+    [switch]$Force          # pass through to wazuh-enroll (enroll despite preflight)
+)
 
 # ---------- org settings - loaded from config.env (NEVER hardcode secrets) ----
 # config.env is git-ignored and supplied per deployment. Copy config.env.example to config.env.
@@ -124,6 +141,16 @@ if (-not $isAdmin) {
 
 # ---------- staff user detection --------------------------------
 function Detect-TargetUser {
+    # Explicit -StaffUser wins (used by -Auto imaging and manual override).
+    if ($StaffUser) {
+        $prof = Join-Path "C:\Users" $StaffUser
+        if ((Test-Path $prof) -or $Auto) {
+            if (-not (Test-Path $prof)) { Warn "No profile at $prof yet - using it anyway for config paths." }
+            $script:StaffUser = $StaffUser; $script:StaffHome = $prof; return
+        }
+        Write-Host "No profile at C:\Users\$StaffUser - falling back to detection." -ForegroundColor Yellow
+    }
+
     $guess = $null
     # Who ?!
     try {
@@ -138,6 +165,14 @@ function Detect-TargetUser {
         } catch {}
     }
     if (-not $guess) { $guess = $env:USERNAME }
+
+    # -Auto never prompts: take the best guess and move on.
+    if ($Auto) {
+        $script:StaffUser = $guess
+        $script:StaffHome = Join-Path "C:\Users" $guess
+        Log "Auto: configuring staff user '$guess'."
+        return
+    }
 
     while ($true) {
         $name = Read-Host "Staff user account to configure [$guess]"
@@ -271,7 +306,20 @@ function Do-Wazuh {
     Log "--- Wazuh: install + enroll (via wazuh-enroll.ps1) ---"
     $ws = Join-Path $ScriptDir "wazuh-enroll.ps1"
     if (-not (Test-Path $ws)) { Fail "wazuh-enroll.ps1 not found next to setup.ps1."; return $false }
-    & $ws
+    # Forward the manager/name/password from config.env. Without this the child
+    # script falls back to its own 'wazuh.example.com' default and ignores
+    # config.env entirely. Only pass values we actually have, so an interactive
+    # run still prompts for whatever is missing.
+    $wargs = @{}
+    if ($WAZUH_MANAGER)         { $wargs['Manager']   = $WAZUH_MANAGER }
+    $an = if ($AgentName)            { $AgentName }
+          elseif ($WAZUH_AGENT_NAME) { $WAZUH_AGENT_NAME }
+          elseif ($Auto)             { $env:COMPUTERNAME }
+          else                       { "" }
+    if ($an)                    { $wargs['AgentName'] = $an }
+    if ($WAZUH_ENROLL_PASSWORD) { $wargs['Password']  = $WAZUH_ENROLL_PASSWORD }
+    if ($Force)                 { $wargs['Force']      = $true }
+    & $ws @wargs
     return ($LASTEXITCODE -eq 0 -or $null -eq $LASTEXITCODE)
 }
 
@@ -358,7 +406,15 @@ function Backup-ChromeBookmarks {
     if (-not $found) { Log "No bookmark files found for $StaffUser." }
 }
 
-function Config-Chrome {
+function Resolve-ChromeOrg($orgIn) {
+    switch -Regex ("$orgIn") {
+        '^(1|cc|CC)$' { return @("CC", $CHROME_TOKEN_CC) }
+        '^(2|vc|VC)$' { return @("VC", $CHROME_TOKEN_VC) }
+    }
+    return $null
+}
+
+function Config-Chrome($OrgIn = "") {
     Log "--- Chrome: enroll in browser cloud management ---"
     $exists = (Test-Path "C:\Program Files\Google\Chrome\Application\chrome.exe") -or
               (Test-Path "C:\Program Files (x86)\Google\Chrome\Application\chrome.exe")
@@ -366,14 +422,24 @@ function Config-Chrome {
 
     Backup-ChromeBookmarks
 
-    $token = $null; $org = $null
-    while (-not $token) {
-        $ans = Read-Host "Which org is this staff member under? [1=CC, 2=VC]"
-        switch -Regex ($ans) {
-            '^(1|cc|CC)$' { $org = "CC"; $token = $CHROME_TOKEN_CC }
-            '^(2|vc|VC)$' { $org = "VC"; $token = $CHROME_TOKEN_VC }
-            default       { Write-Host "Please enter 1 (CC) or 2 (VC)." -ForegroundColor Yellow }
+    # Resolve the org non-interactively when given (config ORG / -Org / caller);
+    # only prompt in interactive mode when it can't be resolved.
+    $resolved = if ($OrgIn) { Resolve-ChromeOrg $OrgIn } else { $null }
+    if (-not $resolved -and -not $Auto) {
+        while (-not $resolved) {
+            $ans = Read-Host "Which org is this staff member under? [1=CC, 2=VC]"
+            $resolved = Resolve-ChromeOrg $ans
+            if (-not $resolved) { Write-Host "Please enter 1 (CC) or 2 (VC)." -ForegroundColor Yellow }
         }
+    }
+    if (-not $resolved) {
+        Warn "No org given - set CHROME_ORG=CC|VC in config.env (or pass -Org) to enroll Chrome. Skipped."
+        return $false
+    }
+    $org = $resolved[0]; $token = $resolved[1]
+    if (-not $token -or $token -like "*<*") {
+        Warn "Chrome CBCM token for $org is not set in config.env (CHROME_TOKEN_$org). Skipped."
+        return $false
     }
     New-Item -Path "HKLM:\SOFTWARE\Policies\Google\Chrome" -Force | Out-Null
     Set-ItemProperty -Path "HKLM:\SOFTWARE\Policies\Google\Chrome" `
@@ -452,13 +518,75 @@ function Heal-All {
     return $true
 }
 
-# ---------- menu -------------------------------------------------
+# ---------- runner -----------------------------------------------
 $Results = @()
-function Run-Step($label, $fn) {
-    $ok = & $fn
+function Run-Step($label, $fn, $arg) {
+    $ok = if ($PSBoundParameters.ContainsKey('arg')) { & $fn $arg } else { & $fn }
     if ($ok) { $script:Results += "  [OK]   $label" } else { $script:Results += "  [FAIL] $label" }
 }
+function Skip-Step($label, $why) {
+    Warn "$label skipped: $why"
+    $script:Results += "  [SKIP] $label"
+}
 
+# ---------- -Auto: install missing + reconcile present -----------
+function Invoke-Auto {
+    Log "=== AUTO: install what's missing, reconcile what's there ($env:COMPUTERNAME) ===" "Cyan"
+
+    # RustDesk: install if absent, then always (re)point at our server.
+    if (-not (Test-Path "C:\Program Files\RustDesk\rustdesk.exe")) {
+        Run-Step "RustDesk install" ${function:Install-RustDesk}
+    }
+    Run-Step "RustDesk config" ${function:Config-RustDesk}
+
+    # Wazuh: heal if present; otherwise enroll - but only if we can do it
+    # unattended (password required; name/manager fall back sensibly).
+    if (Get-Service WazuhSvc -ErrorAction SilentlyContinue) {
+        Run-Step "Wazuh reconcile" ${function:Heal-Wazuh}
+    } elseif ($WAZUH_ENROLL_PASSWORD) {
+        Run-Step "Wazuh install+enroll" ${function:Do-Wazuh}
+    } else {
+        Skip-Step "Wazuh install+enroll" "set WAZUH_ENROLL_PASSWORD (and WAZUH_MANAGER) in config.env"
+    }
+
+    # Fleet: heal if present, otherwise install (install also enrolls).
+    if (Get-Service "Fleet osquery" -ErrorAction SilentlyContinue) {
+        Run-Step "Fleet reconcile" ${function:Heal-Fleet}
+    } else {
+        Run-Step "FleetDM install" ${function:Install-Fleet}
+    }
+
+    # Chrome: install if absent, then enroll in CBCM using the configured org.
+    if (-not ((Test-Path "C:\Program Files\Google\Chrome\Application\chrome.exe") -or
+              (Test-Path "C:\Program Files (x86)\Google\Chrome\Application\chrome.exe"))) {
+        Run-Step "Chrome install" ${function:Install-Chrome}
+    }
+    $autoOrg = if ($Org) { $Org } elseif ($CHROME_ORG) { $CHROME_ORG } else { "" }
+    if ($autoOrg) {
+        Run-Step "Chrome config" ${function:Config-Chrome} $autoOrg
+    } else {
+        Skip-Step "Chrome config" "set CHROME_ORG=CC|VC in config.env (or pass -Org) to enroll Chrome"
+    }
+}
+
+if ($Auto) {
+    Show-Status
+    Invoke-Auto
+    Show-Status
+    Write-Host ""
+    Write-Host "=== Summary for $env:COMPUTERNAME ===" -ForegroundColor Cyan
+    if ($Results.Count) { $Results | ForEach-Object {
+        if ($_ -match "\[OK\]")      { Write-Host $_ -ForegroundColor Green }
+        elseif ($_ -match "\[SKIP\]"){ Write-Host $_ -ForegroundColor Yellow }
+        else                         { Write-Host $_ -ForegroundColor Red }
+    }} else { Write-Host "  (nothing was run)" }
+    Log "Log saved to: $LogFile"
+    # Non-zero exit if any step hard-failed, so imaging tooling can detect it.
+    if ($Results | Where-Object { $_ -match "\[FAIL\]" }) { exit 1 }
+    exit 0
+}
+
+# ---------- menu -------------------------------------------------
 Show-Status
 while ($true) {
     Write-Host "Pick steps (space-separated for several, e.g. '5 6'):" -ForegroundColor White
