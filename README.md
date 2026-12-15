@@ -87,6 +87,21 @@ that name or IP. The scripts now say so and print the removal commands:
 /var/ossec/bin/manage_agents -r <agent-id>   # remove it, then re-run enrollment
 ```
 
+### Cloudflare Access & Installer Centralization
+
+All installers (`CHROME_PKG_URL`, `FLEET_PKG_URL`, `FLEET_MSI_URL`, etc.) are hosted on
+`deploy.scvolunteercenter.org`, which sits behind **Cloudflare Access**. A deployment
+machine **must** configure valid `CF_ACCESS_HOST`, `CF_ACCESS_CLIENT_ID`, and
+`CF_ACCESS_CLIENT_SECRET` in `config.env` so the setup scripts can authenticate when fetching
+installers (otherwise every installer request returns `403 Forbidden`).
+
+### Microsoft Office Product Key (`OFFICE_PIDKEY`)
+
+`onboarding/office-deployment-config.xml` deploys Office Standard 2019 Volume. By default,
+leaving `OFFICE_PIDKEY` unset in `config.env` activates Office via KMS (GVLK applied automatically).
+To use MAK activation, provide your MAK key via `OFFICE_PIDKEY` in `config.env`; the Windows onboarding
+script automatically injects it into a runtime copy of the ODT config during setup.
+
 ### FleetDM agent package
 
 Fleet's agent is built per organization — the Fleet URL and enroll secret are
@@ -125,10 +140,10 @@ deploykit/
 
 ## Vendor installers
 
-Large installers (Chrome, Wazuh, Fleet, RustDesk) are **not** committed. Chrome is
-downloaded from Google at runtime; org-specific agents (Fleet/Wazuh/RustDesk builds
-with enrollment baked in) are provided via GitHub Releases or an internal share —
-see [ROADMAP](#roadmap).
+Large installers (Chrome, Wazuh, Fleet, RustDesk) are **not** committed. Installers are
+centralized on the VCSC deploy host (`deploy.scvolunteercenter.org`, protected by Cloudflare Access).
+Chrome is downloaded from the deploy host at runtime; org-specific agents (Fleet/Wazuh/RustDesk builds
+with enrollment baked in) are fetched from the deploy host or GitHub Releases — see [ROADMAP](#roadmap).
 
 ## Contributing
 

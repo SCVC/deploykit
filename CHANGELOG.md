@@ -7,6 +7,7 @@ this project aims for [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 ## [Unreleased]
 
 ### Added
+- **Office ODT configuration (`onboarding/office-deployment-config.xml`)**: replaced the broken multi-root file (which leaked product keys) with a clean, valid Office Standard 2019 Volume manifest using KMS activation by default, supporting runtime MAK key injection via `OFFICE_PIDKEY` in `config.env` (`windows-onboard.ps1`).
 - **Fleet enroll scripts** (`macos/fleet-enroll.sh`, `windows/fleet-enroll.ps1`) —
   install fleetd from `FLEET_PKG_URL` / `FLEET_MSI_URL` (or a package staged in
   `installers/`), and **skip cleanly** with `fleetctl package` build-and-host
@@ -23,6 +24,9 @@ this project aims for [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 - `.editorconfig` for consistent charset, line endings, and trailing-whitespace handling.
 
 ### Changed
+- **Installer centralization:** migrated Chrome, Fleet, and other installer downloads from external/runtime sources to the VCSC gated deploy host (`deploy.scvolunteercenter.org`).
+- **Cloudflare Access authentication:** made Cloudflare Access service token settings (`CF_ACCESS_HOST`, `CF_ACCESS_CLIENT_ID`, `CF_ACCESS_CLIENT_SECRET`) mandatory in `config.env` and documented them in the README.
+- **Office configuration and README:** documented `OFFICE_PIDKEY` and updated the README vendor installer references and configuration guide.
 - Documented the professional PR workflow and CI gates in the README.
 
 ### Fixed
