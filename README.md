@@ -87,6 +87,24 @@ that name or IP. The scripts now say so and print the removal commands:
 /var/ossec/bin/manage_agents -r <agent-id>   # remove it, then re-run enrollment
 ```
 
+### Cloudflare Access & Installer Centralization
+
+Fleet packages (`FLEET_PKG_URL` / `FLEET_MSI_URL`) and the macOS Chrome package
+(`CHROME_PKG_URL`) are served from `deploy.scvolunteercenter.org`, which sits behind
+**Cloudflare Access**. The setup scripts attach the service-token headers only to installer
+URLs that match `CF_ACCESS_HOST`, so a deployment machine fetching from the deploy host
+**must** set valid `CF_ACCESS_HOST`, `CF_ACCESS_CLIENT_ID`, and `CF_ACCESS_CLIENT_SECRET`
+in `config.env` — otherwise those requests return `403 Forbidden`. (On Windows, Chrome
+installs from Google's enterprise MSI, and RustDesk auto-resolves its latest GitHub release
+on both platforms, so those fetches use no token.)
+
+### Microsoft Office Product Key (`OFFICE_PIDKEY`)
+
+`onboarding/office-deployment-config.xml` deploys Office Standard 2019 Volume. By default,
+leaving `OFFICE_PIDKEY` unset in `config.env` activates Office via KMS (GVLK applied automatically).
+To use MAK activation, provide your MAK key via `OFFICE_PIDKEY` in `config.env`; the Windows onboarding
+script automatically injects it into a runtime copy of the ODT config during setup.
+
 ### FleetDM agent package
 
 Fleet's agent is built per organization — the Fleet URL and enroll secret are
@@ -125,10 +143,10 @@ deploykit/
 
 ## Vendor installers
 
-Large installers (Chrome, Wazuh, Fleet, RustDesk) are **not** committed. Chrome is
-downloaded from Google at runtime; org-specific agents (Fleet/Wazuh/RustDesk builds
-with enrollment baked in) are provided via GitHub Releases or an internal share —
-see [ROADMAP](#roadmap).
+Large installers (Chrome, Wazuh, Fleet, RustDesk) are **not** committed. The Fleet packages and
+the macOS Chrome package are served from the gated VCSC deploy host (`deploy.scvolunteercenter.org`,
+behind Cloudflare Access); on Windows, Chrome installs from Google's enterprise MSI, and RustDesk
+auto-resolves its latest GitHub release on both platforms — see [ROADMAP](#roadmap).
 
 ## Contributing
 

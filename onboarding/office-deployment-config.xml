@@ -1,14 +1,26 @@
 <Configuration>
-  <Add OfficeClientEdition="64" Channel="Current">
-    <Product ID="O365ProPlusRetail">
+  <!--
+    VCSC canonical Office config: Office Standard 2019, Volume (perpetual).
+    NO PRODUCT KEY IS COMMITTED HERE.
+      - KMS activation: leave this as-is; the Generic Volume License Key (GVLK)
+        is applied automatically and the host activates against your KMS.
+      - MAK activation: put the MAK key in OFFICE_PIDKEY in config.env (git-ignored).
+        windows-onboard.ps1 injects it into a runtime copy of this file — the key
+        is never written back here.
+    Consumed by: setup.exe /configure (Office Deployment Tool), via windows-onboard.ps1.
+    Also required at runtime: the ODT setup.exe itself (not hosted yet — see README).
+
+    SOURCE MEDIA: with no SourcePath, ODT downloads Office 2019 Volume from the
+    Microsoft CDN at runtime (~2 GB, needs internet). To serve it locally like the
+    Fleet packages instead, pre-download the source and add e.g.
+    SourcePath="C:\OfficeSetup" (or a fetched path) to the <Add> element below.
+  -->
+  <Add OfficeClientEdition="64" Channel="PerpetualVL2019">
+    <Product ID="Standard2019Volume">
       <Language ID="en-us" />
-      <!-- Exclude apps you don't need -->
-      <!-- <ExcludeApp ID="OneNote" /> -->
-      <!-- <ExcludeApp ID="Publisher" /> -->
-      <!-- <ExcludeApp ID="Groove" /> -->
+      <!-- Exclude apps you don't need, e.g.: <ExcludeApp ID="Lync" /> -->
     </Product>
   </Add>
-  <!-- <Updates Enabled="TRUE" Channel="Current" /> -->
   <RemoveMSI />
   <Display Level="None" AcceptEULA="TRUE" />
 </Configuration>
