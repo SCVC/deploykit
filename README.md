@@ -30,6 +30,19 @@ irm https://raw.githubusercontent.com/SCVC/deploykit/main/install.ps1 | iex
 The installer pulls the repo, helps you create `config.env`, then runs the setup
 for your OS.
 
+**Unattended (Windows):** to image a machine hands-off, run the Windows setup with
+`-Auto` — it installs whatever's missing and reconciles the rest, with no menu or prompts:
+
+```powershell
+.\windows\setup.ps1 -Auto
+```
+
+`-Auto` reads `WAZUH_ENROLL_PASSWORD`, `CHROME_ORG` (`CC`|`VC`) and the usual
+`RUSTDESK_*`/`FLEET_*` values from `config.env`; anything a step needs but can't find is
+**WARN-skipped**, never prompted for, so the run never blocks. Override per-run with
+`-Org`, `-AgentName` or `-StaffUser`, and add `-Force` to enroll Wazuh even if the manager
+reachability preflight fails.
+
 ---
 
 ## What it does
@@ -48,10 +61,11 @@ and **Chrome Browser Cloud Management**.
 ## Healing drift
 
 If a machine already has these agents but they've **drifted** — pointing at an old/dead
-URL or gone offline — run `macos/setup.sh` and pick **`h`**. It reconciles **Fleet, Wazuh,
-and RustDesk** against `config.env`: repoints + restarts whatever's stale (e.g. an agent
-still aimed at a retired domain), and leaves alone whatever's already correct or not
-installed. (Windows parity is next.)
+URL or gone offline — run `macos/setup.sh` (or `windows/setup.ps1`) and pick **`h`**. It
+reconciles **Fleet, Wazuh, and RustDesk** against `config.env`: repoints + restarts
+whatever's stale (e.g. an agent still aimed at a retired domain), and leaves alone whatever's
+already correct or not installed. On Windows, `setup.ps1 -Auto` does the same reconcile for
+anything already installed while installing whatever's missing.
 
 ## Configuration
 
