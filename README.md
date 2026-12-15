@@ -89,11 +89,14 @@ that name or IP. The scripts now say so and print the removal commands:
 
 ### Cloudflare Access & Installer Centralization
 
-All installers (`CHROME_PKG_URL`, `FLEET_PKG_URL`, `FLEET_MSI_URL`, etc.) are hosted on
-`deploy.scvolunteercenter.org`, which sits behind **Cloudflare Access**. A deployment
-machine **must** configure valid `CF_ACCESS_HOST`, `CF_ACCESS_CLIENT_ID`, and
-`CF_ACCESS_CLIENT_SECRET` in `config.env` so the setup scripts can authenticate when fetching
-installers (otherwise every installer request returns `403 Forbidden`).
+Fleet packages (`FLEET_PKG_URL` / `FLEET_MSI_URL`) and the macOS Chrome package
+(`CHROME_PKG_URL`) are served from `deploy.scvolunteercenter.org`, which sits behind
+**Cloudflare Access**. The setup scripts attach the service-token headers only to installer
+URLs that match `CF_ACCESS_HOST`, so a deployment machine fetching from the deploy host
+**must** set valid `CF_ACCESS_HOST`, `CF_ACCESS_CLIENT_ID`, and `CF_ACCESS_CLIENT_SECRET`
+in `config.env` — otherwise those requests return `403 Forbidden`. (On Windows, Chrome
+installs from Google's enterprise MSI, and RustDesk auto-resolves its latest GitHub release
+on both platforms, so those fetches use no token.)
 
 ### Microsoft Office Product Key (`OFFICE_PIDKEY`)
 
@@ -140,10 +143,10 @@ deploykit/
 
 ## Vendor installers
 
-Large installers (Chrome, Wazuh, Fleet, RustDesk) are **not** committed. Installers are
-centralized on the VCSC deploy host (`deploy.scvolunteercenter.org`, protected by Cloudflare Access).
-Chrome is downloaded from the deploy host at runtime; org-specific agents (Fleet/Wazuh/RustDesk builds
-with enrollment baked in) are fetched from the deploy host or GitHub Releases — see [ROADMAP](#roadmap).
+Large installers (Chrome, Wazuh, Fleet, RustDesk) are **not** committed. The Fleet packages and
+the macOS Chrome package are served from the gated VCSC deploy host (`deploy.scvolunteercenter.org`,
+behind Cloudflare Access); on Windows, Chrome installs from Google's enterprise MSI, and RustDesk
+auto-resolves its latest GitHub release on both platforms — see [ROADMAP](#roadmap).
 
 ## Contributing
 

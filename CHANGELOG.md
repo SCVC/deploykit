@@ -24,8 +24,8 @@ this project aims for [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 - `.editorconfig` for consistent charset, line endings, and trailing-whitespace handling.
 
 ### Changed
-- **Installer centralization:** migrated Chrome, Fleet, and other installer downloads from external/runtime sources to the VCSC gated deploy host (`deploy.scvolunteercenter.org`).
-- **Cloudflare Access authentication:** made Cloudflare Access service token settings (`CF_ACCESS_HOST`, `CF_ACCESS_CLIENT_ID`, `CF_ACCESS_CLIENT_SECRET`) mandatory in `config.env` and documented them in the README.
+- **Installer centralization:** moved the Fleet packages and the macOS Chrome package to the gated VCSC deploy host (`deploy.scvolunteercenter.org`); Windows Chrome still installs from Google's enterprise MSI and RustDesk still auto-resolves from GitHub.
+- **Cloudflare Access authentication:** made the Cloudflare Access service-token settings (`CF_ACCESS_HOST`, `CF_ACCESS_CLIENT_ID`, `CF_ACCESS_CLIENT_SECRET`) required for deploy-host fetches in `config.env`, and documented them in the README.
 - **Office configuration and README:** documented `OFFICE_PIDKEY` and updated the README vendor installer references and configuration guide.
 - Documented the professional PR workflow and CI gates in the README.
 
