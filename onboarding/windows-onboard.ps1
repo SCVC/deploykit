@@ -42,18 +42,48 @@ foreach ($app in $softwareList) {
     winget install --id $app --accept-package-agreements --accept-source-agreements -e
 }
 
-# 3. Configure Office 365 (Using ODT if enabled)
+# 3. Configure Microsoft Office via ODT (Office Standard 2019 Volume).
+#    The product key is NEVER committed. If OFFICE_PIDKEY is set in config.env it is
+#    injected into a runtime copy of the ODT config for MAK activation; otherwise the
+#    build relies on KMS (GVLK applied automatically).
 if ($useOfficeODT -and (Test-Path $odtPath)) {
-    Write-Host "Installing Microsoft 365 via ODT..." -ForegroundColor Yellow
-    # Assumes setup.exe is in the same directory (download from Microsoft)
+    Write-Host "Installing Microsoft Office via ODT..." -ForegroundColor Yellow
+    # Assumes setup.exe (Office Deployment Tool) is in the same directory.
     # https://www.microsoft.com/en-us/download/details.aspx?id=49117
     if (Test-Path ".\setup.exe") {
-        .\setup.exe /configure $odtPath
+        # Read OFFICE_PIDKEY from config.env (repo root or beside this script), if present.
+        $officePidKey = ""
+        $configEnv = @(".\config.env", "..\config.env", "$PSScriptRoot\..\config.env") |
+                     Where-Object { Test-Path $_ } | Select-Object -First 1
+        if ($configEnv) {
+            $m = Select-String -Path $configEnv -Pattern '^\s*OFFICE_PIDKEY\s*=\s*"?([^"\r\n]*)"?' |
+                 Select-Object -First 1
+            if ($m) { $officePidKey = $m.Matches[0].Groups[1].Value.Trim() }
+        }
+
+        $configToUse = $odtPath
+        $runtimeCopy = $null
+        if ($officePidKey) {
+            # Inject the MAK key into a runtime copy — never written back to the repo file.
+            [xml]$odt = Get-Content $odtPath
+            $odt.Configuration.Add.Product.SetAttribute("PIDKEY", $officePidKey)
+            $runtimeCopy = Join-Path $env:TEMP "odt-runtime.xml"
+            $odt.Save($runtimeCopy)
+            $configToUse = $runtimeCopy
+            Write-Host "Injected volume product key for MAK activation." -ForegroundColor Gray
+        } else {
+            Write-Host "No OFFICE_PIDKEY set - relying on KMS (GVLK)." -ForegroundColor Gray
+        }
+
+        .\setup.exe /configure $configToUse
+
+        if ($runtimeCopy -and (Test-Path $runtimeCopy)) { Remove-Item $runtimeCopy -Force }
     } else {
         Write-Host "setup.exe not found. Skipping Office installation." -ForegroundColor Red
+        Write-Host "Download the Office Deployment Tool: https://www.microsoft.com/en-us/download/details.aspx?id=49117" -ForegroundColor Red
     }
 } else {
-    Write-Host "Trying to install Microsoft 365 via Winget (Fallback)..." -ForegroundColor Yellow
+    Write-Host "Trying to install Microsoft Office via Winget (Fallback)..." -ForegroundColor Yellow
     # Note: Click-to-Run via Winget often requires license activation later
     winget install --id "Microsoft.Office" --accept-package-agreements --accept-source-agreements -e
 }
