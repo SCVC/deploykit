@@ -7,13 +7,19 @@ this project aims for [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 ## [Unreleased]
 
 ### Added
+- **Gated Office install (`OFFICE_SETUP_URL`, `onboarding/windows-onboard.ps1`)**: the Office
+  Deployment Tool is now fetched from the deploy host behind Cloudflare Access — authenticated
+  with the same `CF_ACCESS_*` service token as the Fleet packages — instead of being staged by
+  hand. `windows-onboard.ps1` downloads and extracts the ODT, then streams Office from the
+  Microsoft CDN per the config (falls back to winget when `OFFICE_SETUP_URL` is blank). The ODT
+  config now targets **Office 2019 ProPlus Volume**. KMS by default; MAK via `OFFICE_PIDKEY`.
 - **Unattended Windows setup (`windows/setup.ps1 -Auto`)**: installs whatever's missing
   and reconciles whatever's already there, with no menu and no prompts. Reads the agent
   name, Wazuh enrollment password and Chrome org (`CHROME_ORG=CC|VC`) from `config.env`
   (new `WAZUH_AGENT_NAME` / `CHROME_ORG` keys), WARN-skips any step whose inputs are
   missing instead of blocking, and exits non-zero if any step hard-fails. Overridable with
   `-Org` / `-AgentName` / `-StaffUser` / `-Force`. The interactive menu is unchanged.
-- **Office ODT configuration (`onboarding/office-deployment-config.xml`)**: replaced the broken multi-root file (which leaked product keys) with a clean, valid Office Standard 2019 Volume manifest using KMS activation by default, supporting runtime MAK key injection via `OFFICE_PIDKEY` in `config.env` (`windows-onboard.ps1`).
+- **Office ODT configuration (`onboarding/office-deployment-config.xml`)**: replaced the broken multi-root file (which leaked product keys) with a clean, valid Office 2019 ProPlus Volume manifest using KMS activation by default, supporting runtime MAK key injection via `OFFICE_PIDKEY` in `config.env` (`windows-onboard.ps1`).
 - **Fleet enroll scripts** (`macos/fleet-enroll.sh`, `windows/fleet-enroll.ps1`) —
   install fleetd from `FLEET_PKG_URL` / `FLEET_MSI_URL` (or a package staged in
   `installers/`), and **skip cleanly** with `fleetctl package` build-and-host

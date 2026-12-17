@@ -112,12 +112,18 @@ in `config.env` — otherwise those requests return `403 Forbidden`. (On Windows
 installs from Google's enterprise MSI, and RustDesk auto-resolves its latest GitHub release
 on both platforms, so those fetches use no token.)
 
-### Microsoft Office Product Key (`OFFICE_PIDKEY`)
+### Microsoft Office (`OFFICE_SETUP_URL`, `OFFICE_PIDKEY`)
 
-`onboarding/office-deployment-config.xml` deploys Office Standard 2019 Volume. By default,
-leaving `OFFICE_PIDKEY` unset in `config.env` activates Office via KMS (GVLK applied automatically).
-To use MAK activation, provide your MAK key via `OFFICE_PIDKEY` in `config.env`; the Windows onboarding
-script automatically injects it into a runtime copy of the ODT config during setup.
+`onboarding/office-deployment-config.xml` deploys Office 2019 ProPlus Volume. The Office
+Deployment Tool itself is hosted on the gated deploy host and fetched via `OFFICE_SETUP_URL`
+(behind Cloudflare Access — the same `CF_ACCESS_*` service token as the Fleet packages);
+`windows-onboard.ps1` downloads and extracts it, then ODT streams Office from the Microsoft
+CDN per the config. Leave `OFFICE_SETUP_URL` blank to fall back to a winget install.
+
+By default, leaving `OFFICE_PIDKEY` unset in `config.env` activates Office via KMS (GVLK
+applied automatically). To use MAK activation, provide your MAK key via `OFFICE_PIDKEY` in
+`config.env`; the Windows onboarding script injects it into a runtime copy of the ODT config
+during setup — the key is never written back to the committed file.
 
 ### FleetDM agent package
 
@@ -179,8 +185,9 @@ to report vulnerabilities privately. In short:
 - [ ] **Konica Minolta MFP** drivers/profiles (C258 / C308 / C458) — per site
 - [ ] **RustDesk** — unattended install + VC config (static password set at runtime)
 - [ ] **RustDesk** — post-install script to pull hostname + IP and report to inventory
-- [ ] **Microsoft Office** — macOS (suite `.pkg` + Volume License **Serializer** for perpetual) &
-  Windows (**Office Deployment Tool** + `configuration.xml`, installed under `C:\Program Files\Microsoft Office`)
+- [x] **Microsoft Office (Windows)** — ODT hosted on the gated deploy host (`OFFICE_SETUP_URL`),
+  Office 2019 ProPlus Volume via `office-deployment-config.xml`, KMS by default / MAK via `OFFICE_PIDKEY`
+- [ ] **Microsoft Office (macOS)** — suite `.pkg` + Volume License **Serializer** for perpetual activation
 - [ ] **Zoom** — macOS
 - [ ] Homebrew tap (`scvc/tap/deploykit`)
 - [ ] `install.ps1` Windows bootstrap

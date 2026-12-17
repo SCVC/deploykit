@@ -1,6 +1,6 @@
 <Configuration>
   <!--
-    VCSC canonical Office config: Office Standard 2019, Volume (perpetual).
+    VCSC canonical Office config: Office 2019 ProPlus, Volume (perpetual).
     NO PRODUCT KEY IS COMMITTED HERE.
       - KMS activation: leave this as-is; the Generic Volume License Key (GVLK)
         is applied automatically and the host activates against your KMS.
@@ -8,15 +8,16 @@
         windows-onboard.ps1 injects it into a runtime copy of this file — the key
         is never written back here.
     Consumed by: setup.exe /configure (Office Deployment Tool), via windows-onboard.ps1.
-    Also required at runtime: the ODT setup.exe itself (not hosted yet — see README).
+    The ODT itself is fetched at runtime from OFFICE_SETUP_URL (the gated deploy
+    host, behind Cloudflare Access) — windows-onboard.ps1 downloads and extracts it.
 
-    SOURCE MEDIA: with no SourcePath, ODT downloads Office 2019 Volume from the
-    Microsoft CDN at runtime (~2 GB, needs internet). To serve it locally like the
-    Fleet packages instead, pre-download the source and add e.g.
+    SOURCE MEDIA: with no SourcePath, ODT downloads Office 2019 ProPlus Volume from
+    the Microsoft CDN at runtime (~2 GB, needs internet). To serve it locally like
+    the Fleet packages instead, pre-download the source and add e.g.
     SourcePath="C:\OfficeSetup" (or a fetched path) to the <Add> element below.
   -->
   <Add OfficeClientEdition="64" Channel="PerpetualVL2019">
-    <Product ID="Standard2019Volume">
+    <Product ID="ProPlus2019Volume">
       <Language ID="en-us" />
       <!-- Exclude apps you don't need, e.g.: <ExcludeApp ID="Lync" /> -->
     </Product>
