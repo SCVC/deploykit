@@ -114,7 +114,7 @@ on both platforms, so those fetches use no token.)
 
 ### Microsoft Office (`OFFICE_SETUP_URL`, `OFFICE_PIDKEY`)
 
-`onboarding/office-deployment-config.xml` deploys Office 2019 ProPlus Volume. The Office
+`onboarding/office-deployment-config.xml` deploys Office Standard 2019 Volume. The Office
 Deployment Tool itself is hosted on the gated deploy host and fetched via `OFFICE_SETUP_URL`
 (behind Cloudflare Access — the same `CF_ACCESS_*` service token as the Fleet packages);
 `windows-onboard.ps1` downloads and extracts it, then ODT streams Office from the Microsoft
@@ -186,7 +186,7 @@ to report vulnerabilities privately. In short:
 - [ ] **RustDesk** — unattended install + VC config (static password set at runtime)
 - [ ] **RustDesk** — post-install script to pull hostname + IP and report to inventory
 - [x] **Microsoft Office (Windows)** — ODT hosted on the gated deploy host (`OFFICE_SETUP_URL`),
-  Office 2019 ProPlus Volume via `office-deployment-config.xml`, KMS by default / MAK via `OFFICE_PIDKEY`
+  Office Standard 2019 Volume via `office-deployment-config.xml`, KMS by default / MAK via `OFFICE_PIDKEY`
 - [ ] **Microsoft Office (macOS)** — suite `.pkg` + Volume License **Serializer** for perpetual activation
 - [ ] **Zoom** — macOS
 - [ ] Homebrew tap (`scvc/tap/deploykit`)

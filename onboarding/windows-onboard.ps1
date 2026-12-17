@@ -20,7 +20,7 @@ $softwareList = @(
     "Git.Git"
 )
 
-# Office Configuration — Office 2019 ProPlus (Volume) via the Office Deployment Tool.
+# Office Configuration — Office Standard 2019 (Volume) via the Office Deployment Tool.
 # Enabled by setting OFFICE_SETUP_URL in config.env (the gated deploy host, behind
 # Cloudflare Access). If it is blank, Office falls back to winget.
 $odtPath = Join-Path $PSScriptRoot "office-deployment-config.xml"
@@ -52,7 +52,7 @@ foreach ($app in $softwareList) {
     winget install --id $app --accept-package-agreements --accept-source-agreements -e
 }
 
-# 3. Configure Microsoft Office 2019 ProPlus (Volume) via the Office Deployment Tool.
+# 3. Configure Microsoft Office Standard 2019 (Volume) via the Office Deployment Tool.
 #    The ODT (setup.exe) is fetched from the gated deploy host — OFFICE_SETUP_URL,
 #    behind Cloudflare Access — authenticated with the same CF_ACCESS_* service token
 #    the kit uses for the Fleet agent. No product key is committed: if OFFICE_PIDKEY is
@@ -66,7 +66,7 @@ $cfId           = Get-ConfigValue $configEnv "CF_ACCESS_CLIENT_ID"
 $cfSecret       = Get-ConfigValue $configEnv "CF_ACCESS_CLIENT_SECRET"
 
 if ($officeSetupUrl -and (Test-Path $odtPath)) {
-    Write-Host "Installing Microsoft Office 2019 ProPlus via ODT..." -ForegroundColor Yellow
+    Write-Host "Installing Microsoft Office Standard 2019 via ODT..." -ForegroundColor Yellow
     $odtDir = Join-Path $env:TEMP "vcsc-odt"
     New-Item -ItemType Directory -Force -Path $odtDir | Out-Null
     $odtExe = Join-Path $odtDir "officedeploymenttool.exe"
