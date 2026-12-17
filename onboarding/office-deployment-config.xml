@@ -2,17 +2,18 @@
   <!--
     VCSC canonical Office config: Office Standard 2019, Volume (perpetual).
     NO PRODUCT KEY IS COMMITTED HERE.
-      - KMS activation: leave this as-is; the Generic Volume License Key (GVLK)
-        is applied automatically and the host activates against your KMS.
-      - MAK activation: put the MAK key in OFFICE_PIDKEY in config.env (git-ignored).
-        windows-onboard.ps1 injects it into a runtime copy of this file — the key
-        is never written back here.
+      - MAK activation (VCSC default): put the MAK key in OFFICE_PIDKEY in config.env
+        (git-ignored). windows-onboard.ps1 injects it into a runtime copy of this file —
+        the key is never written back here. AUTOACTIVATE below triggers activation.
+      - KMS activation: clear OFFICE_PIDKEY; the Generic Volume License Key (GVLK) is
+        applied automatically and the host activates against your KMS.
     Consumed by: setup.exe /configure (Office Deployment Tool), via windows-onboard.ps1.
-    Also required at runtime: the ODT setup.exe itself (not hosted yet — see README).
+    The ODT itself is fetched at runtime from OFFICE_SETUP_URL (the gated deploy
+    host, behind Cloudflare Access) — windows-onboard.ps1 downloads and extracts it.
 
-    SOURCE MEDIA: with no SourcePath, ODT downloads Office 2019 Volume from the
-    Microsoft CDN at runtime (~2 GB, needs internet). To serve it locally like the
-    Fleet packages instead, pre-download the source and add e.g.
+    SOURCE MEDIA: with no SourcePath, ODT downloads Office Standard 2019 Volume from
+    the Microsoft CDN at runtime (~2 GB, needs internet). To serve it locally like
+    the Fleet packages instead, pre-download the source and add e.g.
     SourcePath="C:\OfficeSetup" (or a fetched path) to the <Add> element below.
   -->
   <Add OfficeClientEdition="64" Channel="PerpetualVL2019">
@@ -23,4 +24,5 @@
   </Add>
   <RemoveMSI />
   <Display Level="None" AcceptEULA="TRUE" />
+  <Property Name="AUTOACTIVATE" Value="1" />
 </Configuration>

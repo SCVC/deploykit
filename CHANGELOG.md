@@ -7,6 +7,12 @@ this project aims for [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 ## [Unreleased]
 
 ### Added
+- **Gated Office install (`OFFICE_SETUP_URL`, `onboarding/windows-onboard.ps1`)**: the Office
+  Deployment Tool is now fetched from the deploy host behind Cloudflare Access — authenticated
+  with the same `CF_ACCESS_*` service token as the Fleet packages — instead of being staged by
+  hand. `windows-onboard.ps1` downloads and extracts the ODT, then streams Office from the
+  Microsoft CDN per the config (falls back to winget when `OFFICE_SETUP_URL` is blank). The ODT
+  config now targets **Office Standard 2019 Volume**. KMS by default; MAK via `OFFICE_PIDKEY`.
 - **Unattended Windows setup (`windows/setup.ps1 -Auto`)**: installs whatever's missing
   and reconciles whatever's already there, with no menu and no prompts. Reads the agent
   name, Wazuh enrollment password and Chrome org (`CHROME_ORG=CC|VC`) from `config.env`
