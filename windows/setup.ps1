@@ -10,6 +10,9 @@
 # prompts. It reads what it needs from config.env:
 #   WAZUH_MANAGER, WAZUH_AGENT_NAME (default: PC name), WAZUH_ENROLL_PASSWORD,
 #   CHROME_ORG (CC|VC, picks the Chrome CBCM token), plus the usual RUSTDESK_*/FLEET_*.
+#   SNIPE_URL + SNIPE_API_TOKEN (pull this machine's Name tag from Snipe-IT by
+#   serial, or auto-register it) - the adopted name drives the Wazuh agent name
+#   and, when SNIPE_RENAME_COMPUTER=1, the Windows computer name.
 # Anything a step needs but can't find is WARN-skipped, never prompted for, so
 # the run never blocks. Override on the command line with -Org / -AgentName /
 # -StaffUser, and add -Force to enroll Wazuh even if the manager preflight fails.
@@ -64,6 +67,142 @@ function Log($msg, $color = "Gray") {
 function Ok($msg)   { Log "[ OK ] $msg" "Green" }
 function Warn($msg) { Log "[WARN] $msg" "Yellow" }
 function Fail($msg) { Log "[FAIL] $msg" "Red" }
+
+# ---------- Snipe-IT asset inventory (assets.scvolunteercenter.org) ----------
+# Resolve this machine's canonical Name tag from Snipe-IT by hardware serial:
+#   found     -> adopt its name (drives the Wazuh agent name + the computer name)
+#   not found -> auto-create the asset, flagged for review, then adopt that name
+# Uses a DEDICATED, limited-permission API token (create/edit assets only) from
+# config.env - never an admin token. Every failure here is non-fatal: the run
+# warns and carries on with the existing computer name.
+$script:AssetName    = ""
+$script:SnipeAsset   = $null
+$script:RebootNeeded = $false
+
+function Snipe-Enabled {
+    return [bool]($SNIPE_URL -and $SNIPE_API_TOKEN -and
+                  $SNIPE_URL -notmatch 'example\.' -and $SNIPE_API_TOKEN -notmatch '^<')
+}
+
+function Invoke-Snipe($Method, $Path, $Body = $null) {
+    $uri = ($SNIPE_URL.TrimEnd('/')) + $Path
+    $headers = @{ Authorization = "Bearer $SNIPE_API_TOKEN"; Accept = "application/json" }
+    try {
+        if ($Body) {
+            return Invoke-RestMethod -Uri $uri -Method $Method -Headers $headers `
+                -ContentType "application/json" -Body ($Body | ConvertTo-Json -Depth 6) -TimeoutSec 30
+        }
+        return Invoke-RestMethod -Uri $uri -Method $Method -Headers $headers -TimeoutSec 30
+    } catch {
+        Warn "Snipe-IT API $Method $Path failed: $($_.Exception.Message)"
+        return $null
+    }
+}
+
+function Get-MachineSerial {
+    $s = ""
+    try { $s = (Get-CimInstance Win32_BIOS -ErrorAction Stop).SerialNumber } catch {}
+    if ($s) { $s = $s.Trim() }
+    # Reject placeholder/junk serials that would mis-match or collide across machines.
+    $bad = @('', 'To be filled by O.E.M.', 'System Serial Number', 'Default string',
+             '0', 'None', 'Not Applicable', 'N/A', 'Not Specified', 'Unknown')
+    if ($bad -contains $s) { return "" }
+    return $s
+}
+
+function Convert-ToComputerName($raw) {
+    # Valid NetBIOS name: <=15 chars, [A-Z0-9-], not all-numeric, no leading/trailing '-'.
+    if (-not $raw) { return $null }
+    $n = ($raw.ToUpper() -replace '[^A-Z0-9-]', '-') -replace '-{2,}', '-'
+    $n = $n.Trim('-')
+    if ($n.Length -gt 15) { $n = $n.Substring(0, 15).Trim('-') }
+    if (-not $n)          { return $null }
+    if ($n -match '^\d+$'){ return $null }   # all-numeric names are not valid
+    return $n
+}
+
+function Resolve-AssetName {
+    if (-not (Snipe-Enabled)) {
+        Warn "Snipe-IT not configured (SNIPE_URL / SNIPE_API_TOKEN) - skipping asset name sync."
+        return $null
+    }
+    $serial = Get-MachineSerial
+    if (-not $serial) {
+        Warn "No usable hardware serial - cannot match/register this machine in Snipe-IT. Skipped."
+        return $null
+    }
+    Log "Snipe-IT: looking up asset by serial '$serial' ..."
+    $enc  = [uri]::EscapeDataString($serial)
+    $resp = Invoke-Snipe GET "/api/v1/hardware?serial=$enc"
+    if ($null -eq $resp) { return $null }    # API error already warned
+
+    if ([int]$resp.total -ge 1) {
+        $asset = $resp.rows[0]
+        $name  = if ($asset.name) { $asset.name } else { $asset.asset_tag }
+        $script:SnipeAsset = $asset
+        Ok "Matched Snipe-IT asset #$($asset.id) tag '$($asset.asset_tag)' (name '$name')."
+        return $name
+    }
+
+    # Unknown machine -> auto-create, flagged for review.
+    if (-not ($SNIPE_NEW_STATUS_ID -and $SNIPE_FALLBACK_MODEL_ID)) {
+        Warn "Serial '$serial' not in Snipe-IT and SNIPE_NEW_STATUS_ID / SNIPE_FALLBACK_MODEL_ID are unset - not auto-registering. Skipped."
+        return $null
+    }
+    $model = ""
+    try { $model = (Get-CimInstance Win32_ComputerSystem -ErrorAction Stop).Model } catch {}
+    $body = @{
+        serial    = $serial
+        name      = $env:COMPUTERNAME
+        status_id = [int]$SNIPE_NEW_STATUS_ID
+        model_id  = [int]$SNIPE_FALLBACK_MODEL_ID
+        notes     = "Auto-registered by deploykit on $(Get-Date -Format 'yyyy-MM-dd'). Detected model: '$model'. Review model / location / tag."
+    }
+    Log "Snipe-IT: serial not found - creating asset (flagged for review) ..."
+    $created = Invoke-Snipe POST "/api/v1/hardware" $body
+    if ($created -and $created.status -eq 'success') {
+        $a    = $created.payload
+        $name = if ($a.name) { $a.name } else { $a.asset_tag }
+        $script:SnipeAsset = $a
+        Ok "Created Snipe-IT asset #$($a.id) tag '$($a.asset_tag)' (serial $serial) - flagged for review."
+        return $name
+    }
+    $msg = if ($created) { ($created.messages | Out-String).Trim() } else { "no response" }
+    Warn "Snipe-IT asset create failed: $msg"
+    return $null
+}
+
+function Apply-AssetName($name) {
+    if (-not $name) { return }
+    $script:AssetName = $name
+    Log "Adopting Snipe-IT Name tag '$name' (Wazuh agent name + computer name)."
+    if ($SNIPE_RENAME_COMPUTER -eq '0') { return }
+    $cn = Convert-ToComputerName $name
+    if (-not $cn) {
+        Warn "Name tag '$name' is not a valid Windows computer name - using it for agents only, not renaming."
+        return
+    }
+    if ($cn -eq $env:COMPUTERNAME) { Ok "Computer name already '$cn'."; return }
+    $domainJoined = $false
+    try { $domainJoined = (Get-CimInstance Win32_ComputerSystem -ErrorAction Stop).PartOfDomain } catch {}
+    if ($domainJoined) {
+        Warn "Machine is domain-joined - not renaming to '$cn' (needs domain credentials). Agents still use the Name tag."
+        return
+    }
+    try {
+        Rename-Computer -NewName $cn -Force -ErrorAction Stop
+        $script:RebootNeeded = $true
+        Ok "Computer will be renamed to '$cn' on next reboot."
+    } catch {
+        Warn "Rename to '$cn' failed: $($_.Exception.Message)"
+    }
+}
+
+function Sync-Asset {
+    $name = Resolve-AssetName
+    if ($name) { Apply-AssetName $name; return $true }
+    return $false
+}
 
 # Fetch-Installer <filename> <url> [-Always]
 # Downloads <url> and returns a usable path.
@@ -313,6 +452,7 @@ function Do-Wazuh {
     $wargs = @{}
     if ($WAZUH_MANAGER)         { $wargs['Manager']   = $WAZUH_MANAGER }
     $an = if ($AgentName)            { $AgentName }
+          elseif ($script:AssetName) { $script:AssetName }   # Snipe-IT Name tag wins
           elseif ($WAZUH_AGENT_NAME) { $WAZUH_AGENT_NAME }
           elseif ($Auto)             { $env:COMPUTERNAME }
           else                       { "" }
@@ -533,6 +673,14 @@ function Skip-Step($label, $why) {
 function Invoke-Auto {
     Log "=== AUTO: install what's missing, reconcile what's there ($env:COMPUTERNAME) ===" "Cyan"
 
+    # Asset identity FIRST: resolve the Name tag from Snipe-IT (or auto-register)
+    # so Wazuh enrolls under it and a rename is queued before anything else runs.
+    if (Snipe-Enabled) {
+        Run-Step "Asset name (Snipe-IT)" ${function:Sync-Asset}
+    } else {
+        Skip-Step "Asset name (Snipe-IT)" "set SNIPE_URL + SNIPE_API_TOKEN in config.env"
+    }
+
     # RustDesk: install if absent, then always (re)point at our server.
     if (-not (Test-Path "C:\Program Files\RustDesk\rustdesk.exe")) {
         Run-Step "RustDesk install" ${function:Install-RustDesk}
@@ -580,6 +728,9 @@ if ($Auto) {
         elseif ($_ -match "\[SKIP\]"){ Write-Host $_ -ForegroundColor Yellow }
         else                         { Write-Host $_ -ForegroundColor Red }
     }} else { Write-Host "  (nothing was run)" }
+    if ($script:RebootNeeded) {
+        Warn "A computer rename is pending - reboot to apply it (Wazuh/Fleet already use the new name)."
+    }
     Log "Log saved to: $LogFile"
     # Non-zero exit if any step hard-failed, so imaging tooling can detect it.
     if ($Results | Where-Object { $_ -match "\[FAIL\]" }) { exit 1 }
@@ -598,6 +749,7 @@ while ($true) {
     Write-Host "  Configure only (already installed)" -ForegroundColor Yellow
     Write-Host "    5) RustDesk -> point at our ID/relay server"
     Write-Host "    6) Chrome   -> backup bookmarks + enroll in management"
+    Write-Host "    7) Asset    -> pull/register Name tag from Snipe-IT (may rename PC)"
     Write-Host "  Heal (fix installed services that drifted / went offline)" -ForegroundColor Yellow
     Write-Host "    h) reconcile Fleet/Wazuh/RustDesk to config.env"
     Write-Host "  Bundles" -ForegroundColor Yellow
@@ -609,7 +761,7 @@ while ($true) {
         '^[qQ]$' { $choice = $null }
         '^[sS]$' { Show-Status; continue }
         '^[hH]$' { Heal-All; Show-Status; continue }
-        '^[aA]$' { $choice = "1 2 3 4 5 6" }
+        '^[aA]$' { $choice = "7 1 2 3 4 5 6" }
     }
     if (-not $choice) { break }
 
@@ -622,6 +774,7 @@ while ($true) {
             "4" { Run-Step "Chrome install"       ${function:Install-Chrome};   $ran = $true }
             "5" { Run-Step "RustDesk config"      ${function:Config-RustDesk};  $ran = $true }
             "6" { Run-Step "Chrome config"        ${function:Config-Chrome};    $ran = $true }
+            "7" { Run-Step "Asset name (Snipe-IT)" ${function:Sync-Asset};       $ran = $true }
             default { if ($c) { Write-Host "Unknown option: $c" } }
         }
     }

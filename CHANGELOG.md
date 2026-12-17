@@ -7,6 +7,17 @@ this project aims for [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 ## [Unreleased]
 
 ### Added
+- **Snipe-IT asset naming (`windows/setup.ps1`)**: resolves this machine's canonical
+  Name tag from Snipe-IT by hardware serial and makes that name follow the device —
+  it becomes the Wazuh agent name and (with `SNIPE_RENAME_COMPUTER=1`) the Windows
+  computer name. A machine already in Snipe-IT **adopts** its asset name; an unknown
+  one is **auto-created** and flagged for review. Runs first under `-Auto` (so Wazuh
+  enrolls under the right name) and as menu option `7`. New `config.env` keys:
+  `SNIPE_URL`, `SNIPE_API_TOKEN` (a **dedicated, limited** create/edit-assets token —
+  never an admin token), `SNIPE_NEW_STATUS_ID`, `SNIPE_FALLBACK_MODEL_ID`,
+  `SNIPE_RENAME_COMPUTER`. Every Snipe-IT failure is non-fatal: it warns and the run
+  continues with the existing name. Renames are skipped for domain-joined machines and
+  for tags that aren't valid NetBIOS names.
 - **Unattended Windows setup (`windows/setup.ps1 -Auto`)**: installs whatever's missing
   and reconciles whatever's already there, with no menu and no prompts. Reads the agent
   name, Wazuh enrollment password and Chrome org (`CHROME_ORG=CC|VC`) from `config.env`

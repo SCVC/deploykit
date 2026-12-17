@@ -37,8 +37,8 @@ for your OS.
 .\windows\setup.ps1 -Auto
 ```
 
-`-Auto` reads `WAZUH_ENROLL_PASSWORD`, `CHROME_ORG` (`CC`|`VC`) and the usual
-`RUSTDESK_*`/`FLEET_*` values from `config.env`; anything a step needs but can't find is
+`-Auto` reads `WAZUH_ENROLL_PASSWORD`, `CHROME_ORG` (`CC`|`VC`), `SNIPE_URL`/`SNIPE_API_TOKEN`
+and the usual `RUSTDESK_*`/`FLEET_*` values from `config.env`; anything a step needs but can't find is
 **WARN-skipped**, never prompted for, so the run never blocks. Override per-run with
 `-Org`, `-AgentName` or `-StaffUser`, and add `-Force` to enroll Wazuh even if the manager
 reachability preflight fails.
@@ -56,7 +56,25 @@ reachability preflight fails.
 | Backup / cleanup helpers | `scripts/*.sh` | — |
 
 Integrates with **RustDesk** (remote support), **Wazuh** (SIEM), **FleetDM/osquery**,
-and **Chrome Browser Cloud Management**.
+**Chrome Browser Cloud Management**, and **Snipe-IT** (asset inventory — the machine's
+Name tag follows it into the SIEM, Fleet and the computer name).
+
+### Asset naming (Snipe-IT)
+
+With `SNIPE_URL` + `SNIPE_API_TOKEN` set, `setup.ps1` looks this machine up in Snipe-IT
+**by hardware serial** and makes its Name tag the single identity for the device:
+
+- **Already in Snipe-IT** → it adopts that asset's name.
+- **Not in Snipe-IT** → it auto-creates the asset (status `SNIPE_NEW_STATUS_ID`, model
+  `SNIPE_FALLBACK_MODEL_ID`), **flagged for review**, then adopts that name. Leave either
+  id blank to look-up-only and never create.
+
+The adopted name becomes the **Wazuh agent name**, and — when `SNIPE_RENAME_COMPUTER=1`
+(default) — the **Windows computer name** (applied on the next reboot; Fleet then shows it
+too). Use a **dedicated Snipe-IT API user limited to create/edit assets**, never an admin
+token: the token inherits its user's permissions and ships in every machine's `config.env`.
+Renames are skipped for domain-joined machines and for tags that aren't valid NetBIOS names,
+and any Snipe-IT error is non-fatal (it warns and keeps the current name).
 
 ## Healing drift
 
